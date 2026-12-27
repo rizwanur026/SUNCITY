@@ -1,0 +1,133 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Make Android project
+        env:
+          KEY: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          mkdir -p p/app/src/main/assets p/app/src/main/java/com/gali/racer
+          echo "$KEY" | base64 -d > p/key.p12
+          sed "s|__BUILD__|${{ github.run_number }}|;s|__REPO__|${{ github.repository }}|" index.html > p/app/src/main/assets/index.html
+          cat > p/settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          cat > p/app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+            namespace 'com.gali.racer'
+            compileSdk 34
+            defaultConfig {
+              applicationId 'com.gali.racer'
+              minSdk 26
+              targetSdk 34
+              versionCode System.getenv('GITHUB_RUN_NUMBER') as int
+              versionName System.getenv('GITHUB_RUN_NUMBER')
+            }
+            signingConfigs { release {
+              storeFile file('../key.p12'); storeType 'pkcs12'
+              storePassword System.getenv('KS_PASS'); keyPassword System.getenv('KS_PASS'); keyAlias 'gali'
+            } }
+            buildTypes { release { signingConfig signingConfigs.release } }
+            lint { checkReleaseBuilds false }
+          }
+          EOF
+          cat > p/app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+            <application android:label="Gali Racer" android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+              <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > p/app/src/main/java/com/gali/racer/MainActivity.java <<'EOF'
+          package com.gali.racer;
+          import android.app.*;
+          import android.content.*;
+          import android.net.Uri;
+          import android.os.*;
+          import android.provider.Settings;
+          import android.webkit.*;
+          import android.widget.Toast;
+
+          public class MainActivity extends Activity {
+            private final Handler h = new Handler(Looper.getMainLooper());
+            private boolean busy;
+
+            @Override public void onCreate(Bundle b) {
+              super.onCreate(b);
+              WebView w = new WebView(this);
+              w.getSettings().setJavaScriptEnabled(true);
+              w.getSettings().setDomStorageEnabled(true);
+              w.addJavascriptInterface(this, "Android");
+              w.loadUrl("file:///android_asset/index.html");
+              setContentView(w);
+            }
+
+            @JavascriptInterface public void update(final String url) {
+              h.post(() -> {
+                if (!getPackageManager().canRequestPackageInstalls()) {
+                  toast("Install permission din, tarpor abar Update check chapun");
+                  startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                  return;
+                }
+                if (busy) return;
+                busy = true;
+                DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
+                r.setDestinationInExternalFilesDir(this, null, "u" + System.currentTimeMillis() + ".apk");
+                wait(dm, dm.enqueue(r));
+              });
+            }
+
+            private void wait(DownloadManager dm, long id) {
+              h.postDelayed(() -> {
+                int s = DownloadManager.STATUS_FAILED;
+                try (android.database.Cursor c = dm.query(new DownloadManager.Query().setFilterById(id))) {
+                  if (c.moveToFirst()) s = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                }
+                if (s == DownloadManager.STATUS_SUCCESSFUL) {
+                  busy = false;
+                  Intent i = new Intent(Intent.ACTION_VIEW);
+                  i.setDataAndType(dm.getUriForDownloadedFile(id), "application/vnd.android.package-archive");
+                  i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                  startActivity(i);
+                } else if (s == DownloadManager.STATUS_FAILED) {
+                  busy = false;
+                  toast("Download hoy ni");
+                } else wait(dm, id);
+              }, 1000);
+            }
+
+            private void toast(String t) { Toast.makeText(this, t, Toast.LENGTH_LONG).show(); }
+          }
+          EOF
+      - name: Build and release
+        env:
+          KS_PASS: ${{ secrets.KS_PASS }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd p
+          gradle assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../gali-racer.apk
+          gh release create "v${{ github.run_number }}" ../gali-racer.apk --repo "${{ github.repository }}" --title "Version ${{ github.run_number }}" --notes "Auto build" --latest
