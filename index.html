@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<link rel="manifest" href="manifest.json">
+<title>Gali Racer</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:none}
+body{overflow:hidden;background:#14532d;font-family:system-ui,sans-serif;color:#fff}
+canvas{display:block}
+#hud{position:fixed;top:calc(8px + env(safe-area-inset-top));left:10px;font-weight:700;text-shadow:0 1px 3px #000}
+.b{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));width:72px;height:72px;border-radius:50%;border:3px solid #fff;background:#0007;color:#fff;font-size:28px}
+#L{left:14px}#R{left:96px}#G{right:14px;background:#16a34acc}#S{right:96px;background:#dc2626cc}
+#menu{position:fixed;inset:0;background:#064e3bf2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;overflow:auto}
+#menu h1{font-size:34px;color:#facc15}
+#menu button{width:260px;padding:10px;border-radius:10px;border:0;background:#fff;color:#111;font-size:16px;font-weight:700}
+.s{width:260px;padding:12px;border-radius:10px;border:0;font-size:16px;font-weight:700;background:#fff;color:#111}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"></div>
+<button class="b" id="L">◀</button><button class="b" id="R">▶</button>
+<button class="b" id="S">⏹</button><button class="b" id="G">▲</button>
+<div id="menu"><h1>Gali Racer</h1><p>Coin kuran, gari unlock korun</p><div id="cars"></div><button id="os">⚙ Settings</button></div>
+<div id="set" style="position:fixed;inset:0;background:#064e3b;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:16px">
+<h2>Settings</h2><p id="ver"></p>
+<button class="s" id="au"></button><button class="s" id="ck">Update check korun</button>
+<p id="st"></p><button class="s" id="bk">Fire jan</button></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),$=id=>document.getElementById(id);
+const GAP=500,N=5,W=GAP*(N-1),RW=140;
+const CARS=[['Laal Tiger',0,'#ef4444',300,2.8],['Neel Jhor',10,'#3b82f6',370,3],['CNG Raja',25,'#16a34a',330,4],['Sonali Rocket',50,'#facc15',480,3.3]];
+let save={coins:0,own:[0]};
+try{save=JSON.parse(localStorage.gali)||save}catch(e){}
+const store=()=>{try{localStorage.gali=JSON.stringify(save)}catch(e){}};
+const rnd=n=>Math.random()*n|0, pick=a=>a[rnd(a.length)];
+const resize=()=>{c.width=innerWidth;c.height=innerHeight};onresize=resize;resize();
+
+// map: each block is a building area, park or lake
+const blocks=[];
+for(let i=0;i<N-1;i++)for(let j=0;j<N-1;j++){
+  const type=(i==1&&j==2)?'lake':((i+j)%4==3?'park':'city');
+  blocks.push({x:i*GAP+RW/2+18,y:j*GAP+RW/2+18,s:GAP-RW-36,type,col:pick(['#f97316','#8b5cf6','#06b6d4','#ec4899','#a3a3a3'])});
+}
+function coin(){const a=rnd(N)*GAP,b=60+rnd(W-120);return Math.random()<.5?{x:a,y:b}:{x:b,y:a}}
+const coins=Array.from({length:25},coin);
+
+// NPC personalities: speed, face, lines
+const TYPES={
+ rager:{v:220,col:'#7f1d1d',face:'😠',say:['Shor vai!','Horn shunos na?']},
+ scared:{v:110,col:'#a78bfa',face:'🙂',say:['Ore baba!','Aste chalan!']},
+ friend:{v:140,col:'#14b8a6',face:'😊',say:['Salam vai!','Age jan apni']},
+ police:{v:150,col:'#1e3a8a',face:'👮',say:['Thamun!','Licence dekhan!']}
+};
+const DIR=[[1,0],[-1,0],[0,1],[0,-1]];
+const npcs=Array.from({length:12},(_,k)=>{
+  const type=['rager','scared','friend','police'][k%4];
+  const n={type,i:rnd(N),j:1+rnd(N-1),di:0,dj:0,t:0,talk:0,hit:0,a:0};
+  n.x=n.i*GAP;n.y=n.j*GAP;next(n);return n;
+});
+function next(n){
+  let o=DIR.filter(d=>{const a=n.i+d[0],b=n.j+d[1];return a>=0&&b>=0&&a<N&&b<N});
+  const fwd=o.filter(d=>!(d[0]==-n.di&&d[1]==-n.dj));if(fwd.length)o=fwd;
+  let d=pick(o);
+  if(n.type=='police'&&wanted>0) // chase: pick road closest to player
+    d=o.sort((p,q)=>dist(n.i+p[0],n.j+p[1])-dist(n.i+q[0],n.j+q[1]))[0];
+  n.di=d[0];n.dj=d[1];n.i+=d[0];n.j+=d[1];
+}
+function dist(i,j){return Math.hypot(i*GAP-me.x,j*GAP-me.y)}
+
+var me={x:35,y:250,a:Math.PI/2,v:0,face:'😎',ft:0},wanted=0,car=CARS[0],run=false,msg='',mt=0;
+const key={};
+['L','R','G','S'].forEach(id=>{const b=$(id);
+ b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);key[id]=1};
+ b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>key[id]=0;});
+const KB={ArrowLeft:'L',ArrowRight:'R',ArrowUp:'G',ArrowDown:'S'};
+onkeydown=e=>key[KB[e.key]]=1;onkeyup=e=>key[KB[e.key]]=0;
+
+function menu(){
+  run=false;$('menu').style.display='flex';$('cars').innerHTML='';
+  CARS.forEach((k,i)=>{const b=document.createElement('button'),own=save.own.includes(i);
+    b.textContent=k[0]+(own?' — chalan':' — 🪙 '+k[1]);b.style.cssText='display:block;margin:6px;border-left:14px solid '+k[2];
+    b.onclick=()=>{if(!own){if(save.coins<k[1]){b.textContent='Aro coin lagbe!';return}save.coins-=k[1];save.own.push(i);store();menu();return}
+      car=k;run=true;$('menu').style.display='none'};
+    $('cars').appendChild(b)});
+}
+$('hud').onclick=menu;
+
+function solid(px,py){
+  if(px<-60||py<-60||px>W+60||py>W+60)return true;
+  return blocks.some(b=>b.type!='park'&&px>b.x&&px<b.x+b.s&&py>b.y&&py<b.y+b.s);
+}
+const onRoad=(px,py)=>[px,py].some(v=>Math.abs(v-Math.round(v/GAP)*GAP)<RW/2);
+function react(face,text){me.face=face;me.ft=2;msg=text;mt=2}
+
+function update(dt){
+  const max=car[3]*(onRoad(me.x,me.y)?1:.45);
+  if(key.G)me.v+=260*dt;else me.v*=1-dt;
+  if(key.S)me.v-=420*dt;
+  me.v=Math.max(-120,Math.min(max,me.v));
+  me.a+=((key.R?1:0)-(key.L?1:0))*car[4]*dt*Math.max(-1,Math.min(1,me.v/100));
+  const nx=me.x+Math.cos(me.a)*me.v*dt,ny=me.y+Math.sin(me.a)*me.v*dt;
+  if(solid(nx,ny)){if(Math.abs(me.v)>150)react('😵','Dhaam!');me.v*=-.4}else{me.x=nx;me.y=ny}
+  coins.forEach((k,i)=>{if(Math.hypot(k.x-me.x,k.y-me.y)<45){save.coins++;store();coins[i]=coin();react('🤑','+1 coin')}});
+  for(const n of npcs){
+    const T=TYPES[n.type],d=Math.hypot(n.x-me.x,n.y-me.y),chase=n.type=='police'&&wanted>0;
+    let v=chase?270:T.v;
+    if(n.type=='friend'&&d<110)v=0;
+    if(n.type=='scared'&&d<170)v=45;
+    if(n.hit>0){v=0;n.hit-=dt}
+    // left-hand traffic lane
+    const tx=n.i*GAP+n.dj*32,ty=n.j*GAP-n.di*32,dx=tx-n.x,dy=ty-n.y,l=Math.hypot(dx,dy);
+    if(l<8)next(n);else{n.a=Math.atan2(dy,dx);const s=Math.min(l,v*dt);n.x+=dx/l*s;n.y+=dy/l*s}
+    n.t-=dt;n.talk-=dt;
+    if(d<120&&n.t<=0){n.talk=2;n.t=5;n.line=pick(T.say)}
+    if(d<46&&n.hit<=0){
+      n.hit=1.5;n.talk=2;n.line='Hey! Dekhe chalan!';me.v*=-.5;
+      if(chase){wanted=0;save.coins=Math.max(0,save.coins-5);store();react('😭','Police dhorlo! -5 coin')}
+      else{wanted=15;react('😬','Accident! Police ashche')}
+      const push=(46-d)/(d||1),px=me.x+(me.x-n.x)*push,py=me.y+(me.y-n.y)*push;
+      if(!solid(px,py)){me.x=px;me.y=py}
+    }
+  }
+  if(wanted>0){wanted-=dt;if(wanted<=0)react('😎','Police theke palaiso!')}
+  mt-=dt;me.ft-=dt;
+}
+
+function drawCar(px,py,a,col,face,siren){
+  x.save();x.translate(px,py);x.rotate(a);
+  x.fillStyle='#111';for(const [u,v] of [[-20,-18],[10,-18],[-20,12],[10,12]])x.fillRect(u,v,12,6);
+  x.fillStyle=col;x.beginPath();x.roundRect?x.roundRect(-26,-15,52,30,9):x.rect(-26,-15,52,30);x.fill();
+  x.fillStyle='#bae6fd';x.fillRect(4,-11,10,22);
+  x.fillStyle='#fef08a';x.fillRect(23,-12,4,6);x.fillRect(23,6,4,6);
+  if(siren){x.fillStyle=Date.now()%400<200?'#f00':'#00f';x.fillRect(-10,-9,8,18)}
+  x.restore();x.font='22px sans-serif';x.fillText(face,px,py-24);
+}
+function draw(){
+  x.fillStyle='#65a30d';x.fillRect(0,0,c.width,c.height);
+  const z=Math.min(1,Math.max(.6,c.width/600));
+  x.save();x.translate(c.width/2,c.height/2);x.scale(z,z);x.translate(-me.x,-me.y);x.textAlign='center';
+  x.fillStyle='#374151';for(let i=0;i<N;i++){x.fillRect(i*GAP-RW/2,-RW/2,RW,W+RW);x.fillRect(-RW/2,i*GAP-RW/2,W+RW,RW)}
+  x.strokeStyle='#fde047';x.lineWidth=3;x.setLineDash([22,22]);x.beginPath();
+  for(let i=0;i<N;i++){x.moveTo(i*GAP,0);x.lineTo(i*GAP,W);x.moveTo(0,i*GAP);x.lineTo(W,i*GAP)}x.stroke();x.setLineDash([]);
+  for(const b of blocks){
+    x.fillStyle=b.type=='lake'?'#0284c7':b.type=='park'?'#4d7c0f':'#9ca3af';x.fillRect(b.x,b.y,b.s,b.s);
+    x.font='34px sans-serif';
+    for(let u=0;u<2;u++)for(let v=0;v<2;v++){const px=b.x+25+u*165,py=b.y+25+v*165;
+      if(b.type=='city'){x.fillStyle=b.col;x.fillRect(px,py,110,110);x.fillStyle='#fff8';for(let k=0;k<4;k++)x.fillRect(px+18+(k%2)*48,py+18+(k>>1)*48,26,26)}
+      else x.fillText(b.type=='park'?'🌳':'🐟',px+55,py+65);
+    }
+  }
+  x.font='26px sans-serif';for(const k of coins)x.fillText('🪙',k.x,k.y+9);
+  for(const n of npcs){const T=TYPES[n.type],chase=n.type=='police'&&wanted>0;
+    drawCar(n.x,n.y,n.a,T.col,n.hit>0?'🤬':chase?'😡':n.type=='scared'&&n.talk>0?'😱':T.face,chase);
+    if(n.talk>0){x.font='bold 15px sans-serif';const w=x.measureText(n.line).width+14;
+      x.fillStyle='#fff';x.fillRect(n.x-w/2,n.y-72,w,22);x.fillStyle='#111';x.fillText(n.line,n.x,n.y-56)}
+  }
+  drawCar(me.x,me.y,me.a,car[2],me.ft>0?me.face:me.v>car[3]*.8?'🤩':'😎');
+  x.restore();
+  // minimap
+  const m=90,ox=c.width-m-10,oy=10,p=(u,v,col)=>{x.fillStyle=col;x.fillRect(ox+u/W*m-2,oy+v/W*m-2,5,5)};
+  x.fillStyle='#000a';x.fillRect(ox-6,oy-6,m+12,m+12);
+  coins.forEach(k=>p(k.x,k.y,'#facc15'));npcs.forEach(n=>p(n.x,n.y,TYPES[n.type].col));p(me.x,me.y,'#fff');
+  if(mt>0){x.textAlign='center';x.font='bold 20px sans-serif';x.fillStyle='#fff';x.strokeStyle='#000';x.lineWidth=4;x.strokeText(msg,c.width/2,135);x.fillText(msg,c.width/2,135)}
+  $('hud').innerHTML='☰ Gari<br>🪙 '+save.coins+(wanted>0?'<br>🚨 '+Math.ceil(wanted)+'s':'');
+}
+let last=0;
+function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(run)update(dt);draw();requestAnimationFrame(loop)}
+// settings + update (build.yml BUILD o REPO boshay)
+const BUILD=Number('__BUILD__')||0, REPO='__REPO__';
+let auto=true;try{auto=localStorage.auto!='0'}catch(e){}
+const st=t=>$('st').textContent=t;
+const label=()=>$('au').textContent='Auto update: '+(auto?'On':'Off');
+$('os').onclick=()=>{$('set').style.display='flex'};
+$('bk').onclick=()=>{$('set').style.display='none'};
+$('au').onclick=()=>{auto=!auto;try{localStorage.auto=auto?'1':'0'}catch(e){}label()};
+async function check(silent){
+  if(!window.Android){st('Update sudhu APK app e kaj kore');return}
+  st('Check hocche...');
+  try{
+    const res=await fetch('https://api.github.com/repos/'+REPO+'/releases/latest');
+    if(!res.ok)throw 0;
+    const r=await res.json(),v=Number(r.tag_name.slice(1)),a=r.assets.find(f=>f.name.endsWith('.apk'));
+    if(v>BUILD&&a){$('set').style.display='flex';st('Notun version '+v+' download hocche...');Android.update(a.browser_download_url)}
+    else st('Apnar app notun-i ache');
+  }catch(e){st(silent?'':'Check kora gelo na. Internet dekhun')}
+}
+$('ck').onclick=()=>check();
+$('ver').textContent='Version: '+BUILD;label();
+menu();requestAnimationFrame(loop);
+if(auto&&window.Android)check(true);
+</script>
+</body>
+</html>
