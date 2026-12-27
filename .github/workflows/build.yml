@@ -73,10 +73,12 @@ jobs:
           public class MainActivity extends Activity {
             private final Handler h = new Handler(Looper.getMainLooper());
             private boolean busy;
+            private WebView w;
+            private long done = -1;
 
             @Override public void onCreate(Bundle b) {
               super.onCreate(b);
-              WebView w = new WebView(this);
+              w = new WebView(this);
               w.getSettings().setJavaScriptEnabled(true);
               w.getSettings().setDomStorageEnabled(true);
               w.addJavascriptInterface(this, "Android");
@@ -100,22 +102,39 @@ jobs:
               });
             }
 
+            private void js(int p) { w.evaluateJavascript("window.dlp&&dlp(" + p + ")", null); }
+
+            @JavascriptInterface public void install() {
+              h.post(() -> {
+                if (done < 0) return;
+                DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(dm.getUriForDownloadedFile(done), "application/vnd.android.package-archive");
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(i);
+              });
+            }
+
             private void wait(DownloadManager dm, long id) {
               h.postDelayed(() -> {
                 int s = DownloadManager.STATUS_FAILED;
+                long got = 0, all = 0;
                 try (android.database.Cursor c = dm.query(new DownloadManager.Query().setFilterById(id))) {
-                  if (c.moveToFirst()) s = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                  if (c.moveToFirst()) {
+                    s = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                    got = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                    all = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                  }
                 }
                 if (s == DownloadManager.STATUS_SUCCESSFUL) {
                   busy = false;
-                  Intent i = new Intent(Intent.ACTION_VIEW);
-                  i.setDataAndType(dm.getUriForDownloadedFile(id), "application/vnd.android.package-archive");
-                  i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                  startActivity(i);
+                  done = id;
+                  js(100);
+                  install();
                 } else if (s == DownloadManager.STATUS_FAILED) {
                   busy = false;
-                  toast("Download hoy ni");
-                } else wait(dm, id);
+                  js(-1);
+                } else { if (all > 0) js((int) Math.min(99, got * 100 / all)); wait(dm, id); }
               }, 1000);
             }
 
