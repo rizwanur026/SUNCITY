@@ -16,15 +16,17 @@ canvas{display:block}
 #menu{position:fixed;inset:0;background:linear-gradient(#4c1d95dd,#db2777dd);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px}
 h1{font-size:40px}
 #menu button,.s{width:270px;padding:10px;border:0;border-radius:6px;background:#fff;color:#111;font-size:15px;font-weight:800}
+#gb,#dots,#cv{position:fixed;right:10px;top:118px;width:46px;height:46px;border:0;border-radius:8px;background:#000a;color:#fff;font-size:22px}#cv{top:172px}#dots{display:none;top:10px;z-index:2}#H{left:52px;bottom:100px}#pm{position:fixed;inset:0;z-index:3;background:#000d;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px}
 </style></head><body>
 <div id="hud"></div><div id="spd"></div><div id="msg"></div><canvas id="map" width="100" height="100"></canvas>
-<button id="gb">☰ Garage</button>
+<button id="gb">⏸</button><button id="dots">⋮</button><button class="b" id="H">📯</button><button id="cv">🎥</button>
+<div id="pm"><h2>Menu</h2><label>Sound <input id="vol" type="range" min="0" max="100"></label><button class="s" id="res">▶ Fire jan</button><button class="s" id="set2">⚙ Settings / Update</button><button class="s" id="home">🏠 Garage</button></div>
 <button class="b" id="L">◀</button><button class="b" id="R">▶</button><button class="b" id="G">GAS</button><button class="b" id="S">BRK</button><button class="b" id="N">N2O</button><button class="b" id="D">DRIFT</button>
-<div id="menu"><h1>GALI RACER</h1><div id="cars" style="display:flex;flex-direction:column;gap:7px"></div><button id="race">🏁 Race shuru (jitle 30 coin)</button><button id="os">⚙ Settings</button></div>
-<div id="set" style="position:fixed;inset:0;background:#064e3b;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:16px">
+<div id="menu"><h1>GALI RACER</h1><div id="cars" style="display:flex;flex-direction:column;gap:7px"></div><button id="race">🏁 Race shuru (jitle 30 coin)</button><button id="os" hidden></button></div>
+<div id="set" style="z-index:4;position:fixed;inset:0;background:#064e3b;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:16px">
 <h2>Settings</h2><p id="ver"></p>
 <button class="s" id="au"></button><button class="s" id="ck">Update check korun</button>
-<p id="st"></p><button class="s" id="bk">Fire jan</button></div>
+<p id="st"></p><button class="s" id="dl" hidden></button><button class="s" id="bk">Fire jan</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),T=window.THREE;
@@ -132,51 +134,8 @@ function build(){
   const snowMat=new T.MeshStandardMaterial({color:0xdce6ed,roughness:.85});
   const bridgeMat=new T.MeshStandardMaterial({color:0x8a929b,metalness:.35,roughness:.65});
   const tunnelMat=new T.MeshStandardMaterial({color:0x242a32,roughness:.9});
-  // Large distant peaks create a valley backdrop around the winding route.
-  for(let i=0;i<22;i++){
-    const side=i%2?1:-1,z=-720+i*70,x=side*(250+R()*220),h=110+R()*180;
-    const peak=new T.Mesh(new T.ConeGeometry(95+R()*65,h,6),i%3===0?snowMat:mountainMat);
-    peak.position.set(x,h/2-8,z);peak.rotation.y=R()*Math.PI;scene.add(peak);
-    const ridge=new T.Mesh(new T.ConeGeometry(65+R()*55,h*.7,5),rockMat);
-    ridge.position.set(x+side*95,h*.35,z+35);ridge.rotation.z=side*.12;scene.add(ridge);
-  }
-  // Rocky cut walls beside the sharp switchback sections.
-  for(let i=0;i<12;i++){
-    const p=curveRoad.getPoint(i/11),tan=curveRoad.getTangent(i/11),side=new T.Vector3(-tan.z,0,tan.x).normalize();
-    for(const sign of[-1,1]){
-      const h=18+R()*35,w=20+R()*12;
-      const cliff=new T.Mesh(new T.BoxGeometry(w,h,28+R()*20),i%2?rockMat:rockDark);
-      cliff.position.set(p.x+side.x*sign*38,h/2,p.z+side.z*sign*38);
-      cliff.rotation.y=Math.atan2(tan.x,tan.z);scene.add(cliff);
-      const green=new T.Mesh(new T.ConeGeometry(12+R()*9,20+R()*15,5),mountainMat);
-      green.position.set(cliff.position.x+sign*9,h+8,cliff.position.z+8);scene.add(green);
-    }
-  }
-  // Bridge deck across a mountain ravine, with pillars and guard rails.
-  const bridgeZ=30;
-  box(34,1.2,190,bridgeMat,40,18,bridgeZ,scene);
-  box(.7,1.2,190,chrome,23,19,bridgeZ,scene);box(.7,1.2,190,chrome,57,19,bridgeZ,scene);
-  for(let z=bridgeZ-80;z<=bridgeZ+80;z+=40){
-    box(3,18,3,bridgeMat,25,8,z,scene);box(3,18,3,bridgeMat,55,8,z,scene);
-  }
-  // Tunnel portal and dark interior on a straight segment, with roof and side walls.
-  box(34,22,55,rockDark,0,11,-340,scene);
-  box(34,3,55,tunnelMat,0,23,-340,scene);
-  box(3,20,55,tunnelMat,-17,10,-340,scene);box(3,20,55,tunnelMat,17,10,-340,scene);
-  box(35,4,4,rockMat,0,22,-312,scene);
-  for(const x of[-12,12])box(1,1,1,tunnelMat,x,3,-312,scene);
-  // Roadside village-style buildings with roofs, windows, balconies and warm lights.
-  const houseMat=[0xc8b69b,0xa7b5c4,0xb77d62,0xd8d0bd].map(c=>mat(c));
-  for(let i=0;i<18;i++){
-    const p=curveRoad.getPoint((i+1)/20),tan=curveRoad.getTangent((i+1)/20),side=new T.Vector3(-tan.z,0,tan.x).normalize(),sign=i%2?1:-1;
-    const x=p.x+side.x*sign*(65+R()*22),z=p.z+side.z*sign*(65+R()*22),h=8+R()*10,w=10+R()*7;
-    box(w,h,w,pick(houseMat),x,h/2,z,scene);
-    const roof=new T.Mesh(new T.ConeGeometry(w*.85,5,4),mat(0x713f35));roof.position.set(x,h+2,z);roof.rotation.y=Math.PI/4;scene.add(roof);
-    for(const dx of[-w*.25,w*.25])box(1.8,2,.15,mat(0x243b53),x+dx,h*.58,z+w/2+.08,scene);
-    box(w+1,.5,w+1,mat(0x5b463b),x,h+4.5,z,scene);
-  }
   // Roadside lamps along the bridge and tunnel approach.
-  const lampMat=new T.MeshStandardMaterial({color:0xfff1b8,emissive:0xffc766,emissiveIntensity:.7});
+  const chrome=new T.MeshStandardMaterial({color:0xcbd5e1,metalness:1,roughness:.2}),lampMat=new T.MeshStandardMaterial({color:0xfff1b8,emissive:0xffc766,emissiveIntensity:.7});
   for(let i=0;i<8;i++){
     const p=curveRoad.getPoint(i/7),tan=curveRoad.getTangent(i/7),side=new T.Vector3(-tan.z,0,tan.x).normalize();
     const x=p.x+side.x*19,z=p.z+side.z*19;
@@ -187,7 +146,7 @@ function build(){
     const line=new T.Mesh(new T.BoxGeometry(.35,.08,Math.max(2,a.distanceTo(b)*.72)),mat(0xf4d35e));
     line.position.set((a.x+b.x)/2,.16,(a.z+b.z)/2);line.rotation.y=Math.atan2(b.x-a.x,b.z-a.z);scene.add(line)}
   const roof=mat(0x6b7280),cols=['#b9a793','#8d99a6','#a4624c','#d6d3ce','#5f7385'].map(c=>{const m=new T.MeshLambertMaterial({map:canvasTex(128,128,g=>{g.fillStyle=c;g.fillRect(0,0,128,128);for(let y=8;y<128;y+=32)for(let x=8;x<128;x+=32){g.fillStyle=R()<.2?'#fcd98a':'#243447';g.fillRect(x,y,18,20);g.fillStyle='#fff3';g.fillRect(x,y,18,4)}},3,4)});return[m,m,roof,roof,m,m]});
-  for(let i=-2;i<2;i++)for(let j=-2;j<2;j++)for(const u of[60,140])for(const v of[60,140]){const x=i*200+u,z=j*200+v,h=15+R()*60;box(44,h,44,pick(cols),x,h/2,z);boxes.push([x,z,25])}
+  for(let i=-2;i<2;i++)for(let j=-2;j<2;j++)for(const u of[60,140])for(const v of[60,140]){const x=i*200+u,z=j*200+v,h=15+R()*60;if(nearCurve(x,z))continue;house(x,z,h,pick(cols))}
   const n=350,trunk=new T.InstancedMesh(new T.CylinderGeometry(1,1,6),mat(0x78350f),n),leaf=new T.InstancedMesh(new T.ConeGeometry(6,14,7),mat(0x166534),n),o=new T.Object3D();
   for(let k=0;k<n;){const x=R()*1400-700,z=R()*1400-700;if(Math.max(Math.abs(x),Math.abs(z))<420||[x,z].some(v=>Math.abs(v-Math.round(v/200)*200)<28))continue;
     o.position.set(x,3,z);o.updateMatrix();trunk.setMatrixAt(k,o.matrix);o.position.y=12;o.updateMatrix();leaf.setMatrixAt(k,o.matrix);boxes.push([x,z,3]);k++}
@@ -208,7 +167,7 @@ function start(racing){run=true;$('menu').style.display='none';reset();rivals.fo
 function menu(){run=false;$('menu').style.display='flex';$('cars').innerHTML='';if(gain)gain.gain.value=0;
   CARS.forEach((k,i)=>{const b=document.createElement('button'),own=save.own.includes(i);b.textContent=k[0]+' · '+Math.round(k[3]*3.6)+' km/h'+(own?'':' · 🪙'+k[1]);
     b.onclick=()=>{if(!own){if(save.coins<k[1]){b.textContent='Aro coin lagbe!';return}save.coins-=k[1];save.own.push(i);store();menu();return}car=k;start(false)};$('cars').append(b)})}
-$('gb').onclick=menu;$('race').onclick=()=>start(true);
+$('race').onclick=()=>start(true);
 const key={};
 for(const id of'LRGSND'){const b=$(id);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);key[id]=1};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>key[id]=0}
 const free=(x,z)=>Math.abs(x)<750&&Math.abs(z)<750&&!boxes.some(b=>Math.abs(x-b[0])<b[2]&&Math.abs(z-b[1])<b[2]);
@@ -230,8 +189,8 @@ function update(dt){
   if(free(nx,nz)){me.x=nx;me.z=nz}else{me.v*=-.3;drift=0;face='😵';ft=2}}
   mesh.position.set(me.x,0,me.z);mesh.rotation.y=me.a;mesh.face.visible=ft>0||boost;mesh.face.material=emoji(ft>0?face:boost?'🔥':'😎');
   for(const t of traffic){const d=Math.hypot(t.x-me.x,t.z-me.z),gx=t.tx+t.dz*7,gz=t.tz-t.dx*7,l=Math.hypot(gx-t.x,gz-t.z);
-    let s=t.type=='😠'?32:20;if(t.type=='😊'&&d<22)s=0;if(t.type=='😨'&&d<45)s=6;t.hit-=dt;if(t.hit>0)s=0;
-    if(l<2){const o=[[1,0],[-1,0],[0,1],[0,-1]].filter(([a,b])=>Math.abs(t.tx+a*200)<=600&&Math.abs(t.tz+b*200)<=600&&!(a==-t.dx&&b==-t.dz));[t.dx,t.dz]=pick(o);t.tx+=t.dx*200;t.tz+=t.dz*200}
+    let s=t.type=='😠'?32:20;if(t.type=='😊'&&d<22)s=0;if(t.type=='😨'&&d<45)s=6;s=rule(t,s);t.hit-=dt;if(t.hit>0)s=0;
+    if(l<2){const o=[[1,0],[-1,0],[0,1],[0,-1]].filter(([a,b])=>Math.abs(t.tx+a*200)<=600&&Math.abs(t.tz+b*200)<=600&&!(a==-t.dx&&b==-t.dz));[t.dx,t.dz]=choose(t,o);t.tx+=t.dx*200;t.tz+=t.dz*200}
     else{const q=Math.min(l,s*dt)/l;t.x+=(gx-t.x)*q;t.z+=(gz-t.z)*q;t.m.rotation.y=Math.atan2(gx-t.x,gz-t.z)}
     t.m.position.set(t.x,0,t.z);t.m.face.visible=t.hit>0||d<22;t.m.face.material=emoji(t.hit>0?'🤬':t.type);
     if(d<6&&t.hit<=0){t.hit=2;me.v*=-.3;face='😬';ft=2;say('Dhaam! Dekhe chalan!')}}
@@ -244,7 +203,7 @@ function update(dt){
       r.m.position.set(r.x,0,r.z);r.m.face.visible=true;r.m.face.material=emoji(r.i>race.i?'😏':'😤');
       if(r.i>=6){say(r.name+' jite gelo! 😢');race=null;flag.visible=false;break}}
     if(race&&race.i>=6){save.coins+=30;store();say('🏆 Apni jitechen! +30');race=null;flag.visible=false}}
-  if(osc){osc.frequency.value=50+(Math.abs(me.v)%23)*4+Math.abs(me.v);gain.gain.value=.03}
+  if(osc){osc.frequency.value=50+(Math.abs(me.v)%23)*4+Math.abs(me.v);gain.gain.value=.06*vol}
   mt-=dt;ft-=dt;if(mt<0)$('msg').textContent='';
 }
 function draw(){
@@ -261,11 +220,68 @@ function draw(){
 }
 let last=0;
 function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(run)update(dt);draw();requestAnimationFrame(loop)}
+// city life
+let vol=.5;try{vol=+(localStorage.vol??.5)}catch(e){}
+let clock=0,wanted=0,lost=0,caught=0,inX=false,far=false,horn=0;const peds=[],lights=[];
+const nearCurve=(x,z)=>curveRoad.getPoints(120).some(p=>Math.hypot(p.x-x,p.z-z)<45);
+const green=ax=>{const p=clock%14;return ax?p<6:p>=7&&p<13};
+function sign(t,bg){return new T.MeshBasicMaterial({map:canvasTex(256,64,g=>{g.fillStyle=bg;g.fillRect(0,0,256,64);g.fillStyle='#fff';g.font='bold 30px sans-serif';g.textAlign='center';g.fillText(t,128,43)})})}
+let signs;
+function house(x,z,h,m){signs=signs||[['চা স্টল','#92400e'],['মুদি দোকান','#166534'],['ফার্মেসি','#b91c1c'],['ব্যাংক','#1e3a8a'],['হোটেল','#7e22ce'],['স্কুল','#0f766e'],['হাসপাতাল','#be123c']].map(a=>sign(...a));
+  const home=R()<.3;if(home)h=10+R()*6;box(44,h,44,m,x,h/2,z);boxes.push([x,z,25]);
+  if(home){const r=new T.Mesh(new T.ConeGeometry(33,9,4),mat(0x9a3412));r.position.set(x,h+4.5,z);r.rotation.y=Math.PI/4;r.castShadow=true;scene.add(r);box(6,7,.5,mat(0x4a2c17),x,3.5,z+22.2);return}
+  box(46,2,46,mat(0x78716c),x,h+1,z);box(9,6,9,mat(0x1f2937),x+10,h+5,z-8);
+  const sg=pick(signs);for(const e of[-1,1]){box(30,5,.4,sg,x,9,z+e*22.4);box(34,.6,5,mat(pick([0xdc2626,0x16a34a,0x2563eb])),x,6,z+e*24);box(10,5.5,.3,mat(0x111827),x,2.8,z+e*22.2)}}
+function city(){
+  const pave=new T.MeshLambertMaterial({map:noise('#a8a29e',24,24)}),grass=mat(0x4d7c3a);
+  for(let i=-3;i<3;i++)for(let j=-3;j<3;j++){const x=i*200+100,z=j*200+100;box(170,.5,170,pave,x,.1,z);box(140,.6,140,grass,x,.12,z);
+    if(i<-2||i>1||j<-2||j>1)for(const[u,v]of[[-45,-45],[45,45],[-45,45]])if(!nearCurve(x+u,z+v))house(x+u/1,z+v,12,mat(pick([0xfde68a,0xbfdbfe,0xfecaca,0xd9f99d])))}
+  const pole=mat(0x374151),bulb=new T.MeshBasicMaterial({color:0xfff3b0});
+  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){const x=i*200+18,z=j*200+18;box(.6,11,.6,pole,x,5.5,z);
+    const a=new T.MeshBasicMaterial(),b=new T.MeshBasicMaterial();box(2,2,2,a,x,12,z);box(2,2,2,b,x,9.8,z);lights.push([a,b]);box(.5,9,.5,pole,x-36,4.5,z);box(2,1,2,bulb,x-36,9.5,z)}
+  const skin=mat(0xc68642),geo=new T.CylinderGeometry(.6,.6,2.6,8),head=new T.SphereGeometry(.65,8,8),cl=[0xdc2626,0x2563eb,0xf8fafc,0x16a34a,0xdb2777].map(mat);
+  for(let k=0;k<70;k++){const g=new T.Group(),a=new T.Mesh(geo,pick(cl)),b=new T.Mesh(head,skin);a.position.y=1.8;b.position.y=3.7;g.add(a,b);scene.add(g);
+    peds.push({g,cx:((R()*4|0)-2)*200+100,cz:((R()*4|0)-2)*200+100,t:R()*4,v:.015+R()*.02})}
+  for(let k=0;k<3;k++){const m=makeCar(0x1e3a8a),l=box(2,.6,1,new T.MeshBasicMaterial({color:0xff0000}),0,3.7,-.6,m);traffic.push({m,l,cop:true,type:'👮',x:road(),z:400,tx:0,tz:400,dx:0,dz:0,hit:0});const c=traffic[traffic.length-1];c.tx=c.x}
+}
+function choose(t,o){if(t.cop&&wanted>0){const d=([a,b])=>Math.hypot(t.tx+a*200-me.x,t.tz+b*200-me.z);return o.sort((p,q)=>d(p)-d(q))[0]}return pick(o)}
+function rule(t,s){if(t.cop&&wanted>0)return 52;
+  const d=(t.tx-t.x)*t.dx+(t.tz-t.z)*t.dz;if(d>17&&d<28&&!green(t.dx!=0))return 0;
+  for(const u of traffic)if(u!=t&&u.dx==t.dx&&u.dz==t.dz){const a=(u.x-t.x)*t.dx+(u.z-t.z)*t.dz;if(a>0&&a<13&&Math.abs((u.x-t.x)*t.dz-(u.z-t.z)*t.dx)<4)return 0}
+  if(horn>0&&Math.hypot(t.x-me.x,t.z-me.z)<40)return s*1.6;return s}
+function crime(why){if(wanted<=0)say('🚨 '+why+' Police ashche!');wanted=1;lost=0}
+function life(dt){clock+=dt;horn-=dt;
+  lights.forEach(([a,b])=>{a.color.set(green(true)?0x22c55e:0xef4444);b.color.set(green(false)?0x22c55e:0xef4444)});
+  for(const p of peds){const near=Math.hypot(p.g.position.x-me.x,p.g.position.z-me.z)<14;p.t=(p.t+p.v*(near?3:1)*dt*2)%4;
+    const k=p.t|0,f=(p.t-k)*156-78,[u,v]=[[f,-78],[78,f],[-f,78],[-78,-f]][k];p.g.position.set(p.cx+u,.4+Math.abs(Math.sin(clock*8+p.cx))*.15,p.cz+v)}
+  const nx=Math.round(me.x/200)*200,nz=Math.round(me.z/200)*200,inside=Math.abs(me.x-nx)<15&&Math.abs(me.z-nz)<15&&Math.abs(nx)<=600&&Math.abs(nz)<=600;
+  let cop=1e9;for(const t of traffic)if(t.cop){cop=Math.min(cop,Math.hypot(t.x-me.x,t.z-me.z));t.l.material.color.set(wanted>0&&clock%.4<.2?0x2563eb:0xff0000)}
+  if(!race){if(inside&&!inX&&Math.abs(me.v)>8&&!green(Math.abs(Math.sin(me.a))>.7)&&cop<120)crime('Red light bhanglen!');
+    if(cop<60&&me.v>36)crime('Over speed!');if(cop<8&&wanted<=0&&me.v>10)crime('Police er gari te dhakka!')}
+  inX=inside;
+  if(wanted>0){lost=cop>180?lost+dt:0;caught=cop<14&&Math.abs(me.v)<6?caught+dt:0;
+    if(lost>7){wanted=0;say('Palate perechen 😎')}
+    if(caught>2){wanted=0;caught=0;save.coins=Math.max(0,save.coins-10);store();me.v=0;say('👮 Dhora porlen! Jorimana 10 coin')}}
+  const day=.5+.5*Math.cos(clock/90);ren.toneMappingExposure=.55+.6*day;sun.intensity=.3+day}
+const oldUpdate=update;update=dt=>{oldUpdate(dt);life(dt)};
+const oldDraw=draw;let view=0;draw=()=>{oldDraw();if(view&&me){const s=Math.sin(me.a),c=Math.cos(me.a);cam.position.set(me.x+s*.5,view==1?4.2:90,me.z+c*.5-(view==2?1:0));cam.lookAt(me.x+(view==1?s*30:0),view==1?3:0,me.z+(view==1?c*30:0));ren.render(scene,cam)}};
+// menus + sound
+const pm=(on,home)=>{$('pm').style.display=on?'flex':'none';$('home').hidden=$('res').hidden=false;if(home)$('home').hidden=true;run=!on&&!home;if(on&&gain)gain.gain.value=0};
+let fromHome=false;
+$('gb').onclick=()=>{fromHome=false;pm(true)};$('dots').onclick=()=>{fromHome=true;pm(true,true)};
+$('res').onclick=()=>{$('pm').style.display='none';run=!fromHome};
+$('home').onclick=()=>{$('pm').style.display='none';menu()};$('set2').onclick=()=>$('set').style.display='flex';
+$('vol').value=vol*100;$('vol').oninput=e=>{vol=e.target.value/100;try{localStorage.vol=vol}catch(e){}};
+$('cv').onclick=()=>view=(view+1)%3;
+$('H').onpointerdown=()=>{horn=1.5;if(!ac||!vol)return;const o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=420;g.gain.value=.15*vol;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.4)};
+const oldMenu=menu;menu=()=>{oldMenu();wanted=0;$('dots').style.display='block'};
+const oldStart=start;start=r=>{oldStart(r);wanted=0;$('dots').style.display='none'};
+window.dlp=p=>{st(p<0?'Download fail. Abar chapun':p<100?'Download hocche: '+p+'%':'Download shesh ✅ Install chapun');if(p==100){const d=$('dl');d.textContent='📦 Install';d.onclick=()=>Android.install()}};
 // settings + update (build.yml BUILD o REPO boshay)
 const BUILD=Number('__BUILD__')||0, REPO='__REPO__';
 let auto=true;try{auto=localStorage.auto!='0'}catch(e){}
 const st=t=>$('st').textContent=t;
-const label=()=>$('au').textContent='Auto update: '+(auto?'On':'Off');
+const label=()=>$('au').textContent='Update check (app khulle): '+(auto?'On':'Off');
 $('os').onclick=()=>{$('set').style.display='flex'};
 $('bk').onclick=()=>{$('set').style.display='none'};
 $('au').onclick=()=>{auto=!auto;try{localStorage.auto=auto?'1':'0'}catch(e){}label()};
@@ -276,12 +292,12 @@ async function check(silent){
     const res=await fetch('https://api.github.com/repos/'+REPO+'/releases/latest');
     if(!res.ok)throw 0;
     const r=await res.json(),v=Number(r.tag_name.slice(1)),a=r.assets.find(f=>f.name.endsWith('.apk'));
-    if(v>BUILD&&a){$('set').style.display='flex';st('Notun version '+v+' download hocche...');Android.update(a.browser_download_url)}
+    if(v>BUILD&&a){st('Notun version '+v+' ache');const d=$('dl');d.hidden=false;d.textContent='⬇ Download v'+v;d.onclick=()=>{st('Download shuru...');Android.update(a.browser_download_url)};if(silent)say('Notun update ache: ⋮ → Settings')}
     else st('Apnar app notun-i ache');
   }catch(e){st(silent?'':'Check kora gelo na. Internet dekhun')}
 }
 $('ck').onclick=()=>check();
 $('ver').textContent='Version: '+BUILD;label();
-if(T){build();reset();menu();requestAnimationFrame(loop)}else{$('cars').textContent='Internet on kore app abar khulun'}
-if(auto&&window.Android)check(true);
+if(T){build();city();reset();menu();requestAnimationFrame(loop)}else{$('cars').textContent='Internet on kore app abar khulun'}
+$('race').onclick=()=>start(true);if(auto&&window.Android)check(true);
 </script></body></html>
