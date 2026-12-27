@@ -34,7 +34,7 @@ const CARS=[['Laal Tiger',0,0xef4444,55,2],['Neel Jhor',10,0x2563eb,68,2.1],['So
 const R=Math.random,pick=a=>a[R()*a.length|0],road=()=>((R()*7|0)-3)*200;
 let run=false,me,mesh,car=CARS[0],race=null,drift=0,score=0,nitro=100,mt=0,face='😎',ft=0,ac,osc,gain;
 const say=t=>{$('msg').textContent=t;mt=2};
-let sun,scene,cam,ren,traffic=[],rivals=[],coins=[],boxes=[],flag;
+let sun,scene,cam,ren,curveRoad,traffic=[],rivals=[],coins=[],boxes=[],flag;
 const mat=c=>new T.MeshLambertMaterial({color:c});
 function canvasTex(w,h,f,rx=1,ry=1){const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);return t}
 const noise=(base,rx,ry)=>canvasTex(128,128,g=>{g.fillStyle=base;g.fillRect(0,0,128,128);for(let i=0;i<2600;i++){g.fillStyle=R()<.5?'#0002':'#fff1';g.fillRect(R()*128,R()*128,2,2)}},rx,ry);
@@ -108,6 +108,84 @@ function build(){
   box(2000,1,2000,new T.MeshLambertMaterial({map:noise('#56702f',160,160)}),0,-.6,0);
   const av=new T.MeshLambertMaterial({map:noise('#3f4146',2,80)}),ah=new T.MeshLambertMaterial({map:noise('#3f4146',80,2)}),line=mat(0xe7dfc4);
   for(let i=-3;i<=3;i++){const p=i*200;box(30,.2,1230,av,p,0,0);box(1230,.22,30,ah,0,0,p);for(const e of[-13.5,13.5]){box(.4,.24,1200,line,p+e,0,0);box(1200,.26,.4,line,0,0,p+e)}box(.6,.24,1200,line,p,0,0);box(1200,.26,.6,line,0,0,p)}
+  // Scenic curved highway: smooth spline road ribbon with shoulder, dashed center line.
+  curveRoad=new T.CatmullRomCurve3([
+    new T.Vector3(-80,0,-650),new T.Vector3(80,0,-450),new T.Vector3(210,0,-220),
+    new T.Vector3(160,0,20),new T.Vector3(-80,0,230),new T.Vector3(-220,0,430),
+    new T.Vector3(-100,0,650)
+  ]);
+  const roadRibbon=(width,y,material)=>{
+    const verts=[],idx=[],steps=180;
+    for(let i=0;i<=steps;i++){
+      const t=i/steps,p=curveRoad.getPoint(t),tan=curveRoad.getTangent(t),side=new T.Vector3(-tan.z,0,tan.x).normalize();
+      verts.push(p.x+side.x*width/2,y,p.z+side.z*width/2,p.x-side.x*width/2,y,p.z-side.z*width/2);
+      if(i<steps){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}
+    }
+    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();
+    const m=new T.Mesh(geo,material);m.receiveShadow=true;scene.add(m);return m;
+  };
+  roadRibbon(22,.08,mat(0x252a30));roadRibbon(28,.02,mat(0x77736b));
+  // Mountain race scenery: ridge walls, layered peaks, tunnel portal, bridge and roadside structures.
+  const rockMat=new T.MeshStandardMaterial({color:0x59616b,roughness:.95});
+  const rockDark=new T.MeshStandardMaterial({color:0x303943,roughness:1});
+  const mountainMat=new T.MeshStandardMaterial({color:0x657b66,roughness:1});
+  const snowMat=new T.MeshStandardMaterial({color:0xdce6ed,roughness:.85});
+  const bridgeMat=new T.MeshStandardMaterial({color:0x8a929b,metalness:.35,roughness:.65});
+  const tunnelMat=new T.MeshStandardMaterial({color:0x242a32,roughness:.9});
+  // Large distant peaks create a valley backdrop around the winding route.
+  for(let i=0;i<22;i++){
+    const side=i%2?1:-1,z=-720+i*70,x=side*(250+R()*220),h=110+R()*180;
+    const peak=new T.Mesh(new T.ConeGeometry(95+R()*65,h,6),i%3===0?snowMat:mountainMat);
+    peak.position.set(x,h/2-8,z);peak.rotation.y=R()*Math.PI;scene.add(peak);
+    const ridge=new T.Mesh(new T.ConeGeometry(65+R()*55,h*.7,5),rockMat);
+    ridge.position.set(x+side*95,h*.35,z+35);ridge.rotation.z=side*.12;scene.add(ridge);
+  }
+  // Rocky cut walls beside the sharp switchback sections.
+  for(let i=0;i<12;i++){
+    const p=curveRoad.getPoint(i/11),tan=curveRoad.getTangent(i/11),side=new T.Vector3(-tan.z,0,tan.x).normalize();
+    for(const sign of[-1,1]){
+      const h=18+R()*35,w=20+R()*12;
+      const cliff=new T.Mesh(new T.BoxGeometry(w,h,28+R()*20),i%2?rockMat:rockDark);
+      cliff.position.set(p.x+side.x*sign*38,h/2,p.z+side.z*sign*38);
+      cliff.rotation.y=Math.atan2(tan.x,tan.z);scene.add(cliff);
+      const green=new T.Mesh(new T.ConeGeometry(12+R()*9,20+R()*15,5),mountainMat);
+      green.position.set(cliff.position.x+sign*9,h+8,cliff.position.z+8);scene.add(green);
+    }
+  }
+  // Bridge deck across a mountain ravine, with pillars and guard rails.
+  const bridgeZ=30;
+  box(34,1.2,190,bridgeMat,40,18,bridgeZ,scene);
+  box(.7,1.2,190,chrome,23,19,bridgeZ,scene);box(.7,1.2,190,chrome,57,19,bridgeZ,scene);
+  for(let z=bridgeZ-80;z<=bridgeZ+80;z+=40){
+    box(3,18,3,bridgeMat,25,8,z,scene);box(3,18,3,bridgeMat,55,8,z,scene);
+  }
+  // Tunnel portal and dark interior on a straight segment, with roof and side walls.
+  box(34,22,55,rockDark,0,11,-340,scene);
+  box(34,3,55,tunnelMat,0,23,-340,scene);
+  box(3,20,55,tunnelMat,-17,10,-340,scene);box(3,20,55,tunnelMat,17,10,-340,scene);
+  box(35,4,4,rockMat,0,22,-312,scene);
+  for(const x of[-12,12])box(1,1,1,tunnelMat,x,3,-312,scene);
+  // Roadside village-style buildings with roofs, windows, balconies and warm lights.
+  const houseMat=[0xc8b69b,0xa7b5c4,0xb77d62,0xd8d0bd].map(c=>mat(c));
+  for(let i=0;i<18;i++){
+    const p=curveRoad.getPoint((i+1)/20),tan=curveRoad.getTangent((i+1)/20),side=new T.Vector3(-tan.z,0,tan.x).normalize(),sign=i%2?1:-1;
+    const x=p.x+side.x*sign*(65+R()*22),z=p.z+side.z*sign*(65+R()*22),h=8+R()*10,w=10+R()*7;
+    box(w,h,w,pick(houseMat),x,h/2,z,scene);
+    const roof=new T.Mesh(new T.ConeGeometry(w*.85,5,4),mat(0x713f35));roof.position.set(x,h+2,z);roof.rotation.y=Math.PI/4;scene.add(roof);
+    for(const dx of[-w*.25,w*.25])box(1.8,2,.15,mat(0x243b53),x+dx,h*.58,z+w/2+.08,scene);
+    box(w+1,.5,w+1,mat(0x5b463b),x,h+4.5,z,scene);
+  }
+  // Roadside lamps along the bridge and tunnel approach.
+  const lampMat=new T.MeshStandardMaterial({color:0xfff1b8,emissive:0xffc766,emissiveIntensity:.7});
+  for(let i=0;i<8;i++){
+    const p=curveRoad.getPoint(i/7),tan=curveRoad.getTangent(i/7),side=new T.Vector3(-tan.z,0,tan.x).normalize();
+    const x=p.x+side.x*19,z=p.z+side.z*19;
+    box(.35,7,.35,chrome,x,3.5,z,scene);box(1.8,.3,.8,lampMat,x,7,z,scene);
+  }
+  // Dashed yellow center stripe following the curve.
+  for(let i=0;i<90;i+=2){const a=curveRoad.getPoint(i/90),b=curveRoad.getPoint((i+1)/90);
+    const line=new T.Mesh(new T.BoxGeometry(.35,.08,Math.max(2,a.distanceTo(b)*.72)),mat(0xf4d35e));
+    line.position.set((a.x+b.x)/2,.16,(a.z+b.z)/2);line.rotation.y=Math.atan2(b.x-a.x,b.z-a.z);scene.add(line)}
   const roof=mat(0x6b7280),cols=['#b9a793','#8d99a6','#a4624c','#d6d3ce','#5f7385'].map(c=>{const m=new T.MeshLambertMaterial({map:canvasTex(128,128,g=>{g.fillStyle=c;g.fillRect(0,0,128,128);for(let y=8;y<128;y+=32)for(let x=8;x<128;x+=32){g.fillStyle=R()<.2?'#fcd98a':'#243447';g.fillRect(x,y,18,20);g.fillStyle='#fff3';g.fillRect(x,y,18,4)}},3,4)});return[m,m,roof,roof,m,m]});
   for(let i=-2;i<2;i++)for(let j=-2;j<2;j++)for(const u of[60,140])for(const v of[60,140]){const x=i*200+u,z=j*200+v,h=15+R()*60;box(44,h,44,pick(cols),x,h/2,z);boxes.push([x,z,25])}
   const n=350,trunk=new T.InstancedMesh(new T.CylinderGeometry(1,1,6),mat(0x78350f),n),leaf=new T.InstancedMesh(new T.ConeGeometry(6,14,7),mat(0x166534),n),o=new T.Object3D();
@@ -135,7 +213,9 @@ const key={};
 for(const id of'LRGSND'){const b=$(id);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);key[id]=1};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>key[id]=0}
 const free=(x,z)=>Math.abs(x)<750&&Math.abs(z)<750&&!boxes.some(b=>Math.abs(x-b[0])<b[2]&&Math.abs(z-b[1])<b[2]);
 function update(dt){
-  const onRoad=[me.x,me.z].some(v=>Math.abs(v-Math.round(v/200)*200)<17&&Math.abs(v)<620);
+  const curveCenter=curveRoad.getPoint(Math.max(0,Math.min(1,(me.z+650)/1300)));
+  const onCurve=Math.hypot(me.x-curveCenter.x,me.z-curveCenter.z)<15;
+  const onRoad=onCurve||[me.x,me.z].some(v=>Math.abs(v-Math.round(v/200)*200)<17&&Math.abs(v)<620);
   const boost=key.N&&nitro>0;nitro=Math.max(0,Math.min(100,nitro+(boost?-35:8)*dt));
   const max=car[3]*(onRoad?1:.6)*(boost?1.35:1);
   if(race&&race.wait>0){race.wait-=dt;say(race.wait>0?Math.ceil(race.wait):'GO!')}else{
@@ -175,6 +255,7 @@ function draw(){
   $('hud').innerHTML='🪙 '+save.coins+'<br>Drift: '+score+'<br>N2O: '+(nitro|0)+'%';
   const g=$('map').getContext('2d');g.clearRect(0,0,100,100);
   const dot=(px,pz,c,s=4)=>{g.fillStyle=c;g.fillRect(50-(px-x)/8,50-(pz-z)/8,s,s)};
+  g.strokeStyle='#f4d35e';g.lineWidth=2;g.beginPath();for(let i=0;i<=100;i++){const p=curveRoad.getPoint(i/100),px=50-(p.x-x)/8,pz=50-(p.z-z)/8;i?g.lineTo(px,pz):g.moveTo(px,pz)}g.stroke();
   traffic.forEach(t=>dot(t.x,t.z,'#94a3b8'));coins.forEach(c=>dot(c.position.x,c.position.z,'#fde047',3));rivals.forEach(r=>dot(r.x,r.z,'#f472b6',5));
   if(race)dot(...race.cp[race.i],'#22d3ee',8);dot(x,z,'#fff',6);
 }
