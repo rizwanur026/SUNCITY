@@ -46,11 +46,21 @@ jobs:
             lint { checkReleaseBuilds false }
           }
           EOF
+          mkdir -p p/app/src/main/res/drawable
+          cat > p/app/src/main/res/drawable/ic_logo.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:fillColor="#0b0f19" android:pathData="M14 4H94L104 14V94L94 104H14L4 94V14Z"/>
+            <path android:strokeColor="#e8b84a" android:strokeWidth="4" android:pathData="M54 12L90 33V75L54 96L18 75V33Z"/>
+            <path android:fillColor="#f6d27a" android:pathData="M30 76L48 36H60L78 76H64L56 52H52L44 76Z"/>
+            <path android:fillColor="#ef4444" android:pathData="M26 40H42L39 46H23ZM22 52H36L33 58H19Z"/>
+          </vector>
+          EOF
           cat > p/app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.VIBRATE"/>
             <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
-            <application android:label="Gali Racer" android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+            <application android:label="Gali Racer" android:icon="@drawable/ic_logo" android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
               <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
